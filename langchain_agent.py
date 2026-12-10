@@ -257,18 +257,26 @@ class CrossEncoderReranker:
         self.model = CrossEncoder(model_name)
 
     def rerank(self, query: str, candidates: list[dict], top_n: int = 2) -> list[dict]:
+        if not candidates or top_n <= 0:
+            return []
+
         # Formulate query-document sentence pairs: [[Query, Doc1], [Query, Doc2], ...].
         pairs = [[query, c["text"]] for c in candidates]
         
         # Compute joint cross-attention relevance scores across all token pairs simultaneously.
         scores = self.model.predict(pairs)
         
-        # Attach the raw cross-encoder float score to each candidate dictionary.
-        for idx, score in enumerate(scores):
-            candidates[idx]["cross_encoder_score"] = float(score)
+        if len(scores) != len(candidates):
+            raise ValueError("Cross-encoder returned an unexpected number of scores")
+
+        # Keep retrieval results unchanged when adding scores for this query.
+        scored = [
+            {**candidate, "cross_encoder_score": float(score)}
+            for candidate, score in zip(candidates, scores)
+        ]
 
         # Sort candidate chunks in descending order of cross-encoder relevance score.
-        reranked = sorted(candidates, key=lambda x: x["cross_encoder_score"], reverse=True)
+        reranked = sorted(scored, key=lambda x: x["cross_encoder_score"], reverse=True)
         
         # Return only the top-n highest scoring chunks.
         return reranked[:top_n]
