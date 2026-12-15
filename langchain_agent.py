@@ -224,13 +224,12 @@ class HybridRetriever:
         fused_scores = {}
         for c in self.chunks:
             cid = c["chunk_id"]
-            # Retrieve ranks; default to rank 999 if somehow missing.
-            r_dense = dense_ranks.get(cid, 999)
-            r_sparse = bm25_ranks.get(cid, 999)
-            
-            # Apply RRF formula: Score = 1/(k + rank_dense) + 1/(k + rank_sparse).
-            # Adding 1 converts zero-based index to 1-based rank.
-            rrf_score = (1.0 / (rrf_k + r_dense + 1)) + (1.0 / (rrf_k + r_sparse + 1))
+            # Only lists that actually ranked this chunk contribute to its score.
+            rrf_score = sum(
+                1.0 / (rrf_k + ranks[cid] + 1)
+                for ranks in (dense_ranks, bm25_ranks)
+                if cid in ranks
+            )
             fused_scores[cid] = rrf_score
 
         # Sort chunk IDs in descending order by combined RRF score and slice top-k.
